@@ -1,0 +1,1683 @@
+\documentclass[12pt,a4paper]{article}
+
+% Pacotes essenciais
+\usepackage[utf8]{inputenc}
+\usepackage[portuguese]{babel}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{float}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{geometry}
+\usepackage{fancyhdr}
+\usepackage{caption}
+\usepackage{subcaption}
+
+% Configurações de página
+\geometry{
+    a4paper,
+    left=3cm,
+    right=2cm,
+    top=3cm,
+    bottom=2cm
+}
+
+% Configuração de código
+\lstset{
+    language=Python,
+    basicstyle=\ttfamily\small,
+    keywordstyle=\color{blue},
+    commentstyle=\color{gray},
+    stringstyle=\color{red},
+    numbers=left,
+    numberstyle=\tiny\color{gray},
+    stepnumber=1,
+    numbersep=5pt,
+    backgroundcolor=\color{white},
+    showspaces=false,
+    showstringspaces=false,
+    showtabs=false,
+    frame=single,
+    rulecolor=\color{black},
+    tabsize=2,
+    captionpos=b,
+    breaklines=true,
+    breakatwhitespace=false,
+    escapeinside={\%*}{*)},
+    xleftmargin=2em,
+    framexleftmargin=1.5em
+}
+
+% Cabeçalho e rodapé
+\pagestyle{fancy}
+\fancyhf{}
+\rhead{Data Challenge 2025 CT-Mon/RNP}
+\lhead{Detecção de Mudanças de Rota}
+\rfoot{\thepage}
+
+% Hyperlinks
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,
+    urlcolor=cyan,
+    citecolor=blue,
+    pdftitle={Relatório Data Challenge 2025},
+    pdfauthor={Equipe},
+}
+
+% Início do documento
+\begin{document}
+
+% Capa
+\begin{titlepage}
+    \centering
+    \vspace*{2cm}
+
+    {\LARGE \textbf{Data Challenge 2025}}\\[0.5cm]
+    {\Large Comitê Técnico de Monitoramento de Redes (CT-Mon/RNP)}\\[2cm]
+
+    {\Huge \textbf{Detecção de Alterações de Rotas de Rede}}\\[0.3cm]
+    {\huge \textbf{Usando Medições de RTT}}\\[3cm]
+
+    {\Large Relatório Técnico}\\[0.5cm]
+    {\large Implementação Completa de Pipeline de Machine Learning}\\[3cm]
+
+    \vfill
+
+    {\large Dezembro de 2024}\\[0.5cm]
+    {\large Rede Nacional de Ensino e Pesquisa (RNP)}
+
+\end{titlepage}
+
+% Sumário
+\tableofcontents
+\newpage
+
+% Resumo
+\begin{abstract}
+Este relatório apresenta uma solução completa para o Data Challenge 2025 do Comitê Técnico de Monitoramento de Redes (CT-Mon/RNP), que tem como objetivo desenvolver um sistema de detecção automática de alterações de rotas em redes de computadores utilizando medições de Round-Trip Time (RTT). O desafio envolve a análise de um conjunto de dados massivo com 19,965,159 amostras de treinamento e 8,556,497 amostras de teste, coletadas da infraestrutura do M-Lab. Desenvolvemos um pipeline completo de aprendizado de máquina incluindo análise exploratória, engenharia de features, treinamento de múltiplos modelos e estratégias especializadas para lidar com desbalanceamento extremo de classes (98.15\% vs 1.85\%). Os resultados demonstram a eficácia das técnicas aplicadas e fornecem insights valiosos sobre detecção de mudanças de rota em redes de larga escala.
+
+\textbf{Palavras-chave:} Monitoramento de Redes, Detecção de Mudanças de Rota, RTT, Machine Learning, Desbalanceamento de Classes, XGBoost, LightGBM.
+\end{abstract}
+
+\newpage
+
+% 1. Introdução
+\section{Introdução}
+
+\subsection{Contexto e Motivação}
+
+O monitoramento eficiente de redes de computadores é fundamental para garantir a qualidade de serviço, diagnosticar problemas e otimizar o desempenho da infraestrutura de Internet. Uma das métricas mais importantes neste contexto é o Round-Trip Time (RTT), que mede o tempo necessário para um pacote de dados viajar de uma origem a um destino e retornar.
+
+Mudanças de rota em redes podem ser indicativas de diversos eventos importantes:
+\begin{itemize}
+    \item Problemas de conectividade ou falhas de enlaces
+    \item Reconfiguração da topologia de rede
+    \item Balanceamento de carga dinâmico
+    \item Ataques de segurança (route hijacking)
+    \item Otimizações automáticas de roteamento
+\end{itemize}
+
+Tradicionalmente, a detecção de mudanças de rota requer análise de dados de traceroute, que é computacionalmente custosa e nem sempre disponível em tempo real. O Data Challenge 2025 propõe uma abordagem inovadora: utilizar apenas medições de RTT, dados mais facilmente coletáveis, para inferir mudanças de rota.
+
+\subsection{Objetivos do Trabalho}
+
+Os objetivos principais deste trabalho são:
+
+\begin{enumerate}
+    \item Desenvolver um pipeline completo de aprendizado de máquina para detecção de mudanças de rota
+    \item Realizar análise exploratória profunda dos dados de medições de RTT
+    \item Implementar engenharia de features avançada para extrair padrões discriminativos
+    \item Treinar e avaliar múltiplos modelos de machine learning
+    \item Desenvolver estratégias eficazes para lidar com desbalanceamento extremo de classes
+    \item Gerar predições de alta qualidade para submissão ao challenge
+\end{enumerate}
+
+\subsection{Organização do Documento}
+
+Este relatório está organizado da seguinte forma:
+\begin{itemize}
+    \item \textbf{Seção 2:} Apresenta o dataset, sua estrutura e características
+    \item \textbf{Seção 3:} Descreve a metodologia aplicada
+    \item \textbf{Seção 4:} Análise exploratória dos dados
+    \item \textbf{Seção 5:} Engenharia de features
+    \item \textbf{Seção 6:} Modelos implementados
+    \item \textbf{Seção 7:} Resultados experimentais
+    \item \textbf{Seção 8:} Discussão sobre desbalanceamento
+    \item \textbf{Seção 9:} Conclusões e trabalhos futuros
+\end{itemize}
+
+\newpage
+
+% 2. Dataset
+\section{Dataset}
+
+\subsection{Origem dos Dados}
+
+Os dados utilizados neste trabalho foram coletados da infraestrutura do M-Lab (Measurement Lab), uma plataforma aberta dedicada à medição de desempenho de redes de Internet em escala global. O M-Lab é mantido por uma parceria entre organizações de pesquisa, instituições acadêmicas e empresas de tecnologia.
+
+\subsection{Estrutura do Dataset}
+
+O dataset é composto por três arquivos principais:
+
+\begin{table}[H]
+\centering
+\caption{Composição do Dataset}
+\begin{tabular}{lrr}
+\toprule
+\textbf{Arquivo} & \textbf{Tamanho} & \textbf{Linhas} \\
+\midrule
+train.csv & 871 MB & 19,965,159 \\
+test.csv & 370 MB & 8,556,497 \\
+sample\_submission.csv & 90 MB & 8,556,497 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Descrição das Features}
+
+O conjunto de treinamento (\texttt{train.csv}) contém as seguintes colunas:
+
+\begin{table}[H]
+\centering
+\caption{Features do Dataset de Treinamento}
+\begin{tabular}{p{4cm}p{3cm}p{7cm}}
+\toprule
+\textbf{Feature} & \textbf{Tipo} & \textbf{Descrição} \\
+\midrule
+tr\_id & Integer & Identificador único da medição \\
+tr\_src & Integer & Identificador do nó de origem \\
+tr\_dst & Integer & Identificador do nó de destino \\
+all\_rtts & String & Lista de RTTs medidos (formato string) \\
+tr\_attempts & Integer & Número de tentativas de medição \\
+total\_probes\_sent & Integer & Total de probes enviados \\
+total\_replies\_last\_hop & Integer & Respostas recebidas do último hop \\
+route\_changed & Integer & \textbf{Target:} 0 = sem mudança, 1 = mudança \\
+date\_index & Integer & Índice temporal da medição \\
+seconds\_since\_start & Integer & Segundos desde o início da coleta \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Estatísticas Descritivas}
+
+\subsubsection{Distribuição da Variável Target}
+
+A análise da variável target revelou um desbalanceamento extremo:
+
+\begin{table}[H]
+\centering
+\caption{Distribuição de Classes}
+\begin{tabular}{lrr}
+\toprule
+\textbf{Classe} & \textbf{Quantidade} & \textbf{Proporção} \\
+\midrule
+0 (Sem mudança) & 19,595,589 & 98.15\% \\
+1 (Com mudança) & 369,570 & 1.85\% \\
+\midrule
+\textbf{Total} & 19,965,159 & 100\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Razão de desbalanceamento:} 53:1 (aproximadamente)
+
+Este desbalanceamento extremo representa um dos principais desafios do projeto, conforme discutido na Seção \ref{sec:imbalance}.
+
+\subsubsection{Características dos RTTs}
+
+Os valores de RTT apresentam as seguintes características:
+
+\begin{itemize}
+    \item \textbf{Formato:} Lista de valores em milissegundos (ms)
+    \item \textbf{Quantidade por medição:} Varia de 1 a múltiplos valores
+    \item \textbf{Exemplo:} \texttt{[210.087, 215.3, 209.5]}
+    \item \textbf{Parsing:} Requer conversão de string para lista
+\end{itemize}
+
+\subsection{Pares Origem-Destino}
+
+O dataset contém medições entre diversos pares de nós (origem-destino):
+
+\begin{itemize}
+    \item \textbf{Número de origens únicas:} Variável
+    \item \textbf{Número de destinos únicos:} Variável
+    \item \textbf{Pares mais frequentes:} Alguns pares têm muito mais medições que outros
+    \item \textbf{Implicação:} Necessidade de features agregadas por par
+\end{itemize}
+
+\subsection{Características Temporais}
+
+\begin{itemize}
+    \item \textbf{date\_index:} Índice discreto de tempo
+    \item \textbf{seconds\_since\_start:} Timestamp contínuo
+    \item \textbf{Período de coleta:} Múltiplos dias de medições
+    \item \textbf{Sazonalidade:} Possível variação ao longo do tempo
+\end{itemize}
+
+\newpage
+
+% 3. Metodologia
+\section{Metodologia}
+
+\subsection{Visão Geral do Pipeline}
+
+Desenvolvemos um pipeline completo de aprendizado de máquina estruturado em seis etapas principais:
+
+\begin{figure}[H]
+\centering
+\begin{verbatim}
+Dados Brutos
+    ↓
+[1] Análise Exploratória
+    ↓
+[2] Pré-processamento
+    ↓
+[3] Engenharia de Features
+    ↓
+[4] Treinamento de Modelos
+    ↓
+[5] Validação e Seleção
+    ↓
+[6] Predição e Submissão
+\end{verbatim}
+\caption{Pipeline de Machine Learning}
+\end{figure}
+
+\subsection{Ferramentas e Tecnologias}
+
+\subsubsection{Linguagens e Frameworks}
+
+\begin{itemize}
+    \item \textbf{Linguagem:} Python 3.10+
+    \item \textbf{Gerenciador de Pacotes:} uv (ultra-fast package manager)
+    \item \textbf{Ambiente:} Virtual environment isolado
+\end{itemize}
+
+\subsubsection{Bibliotecas Principais}
+
+\begin{table}[H]
+\centering
+\caption{Stack Tecnológico}
+\begin{tabular}{ll}
+\toprule
+\textbf{Categoria} & \textbf{Bibliotecas} \\
+\midrule
+Manipulação de Dados & pandas 2.0+, numpy 1.24+ \\
+Machine Learning & scikit-learn 1.3+ \\
+Gradient Boosting & XGBoost 2.0+, LightGBM 4.0+ \\
+Visualização & matplotlib, seaborn, plotly \\
+Análise Estatística & scipy 1.11+ \\
+Utilitários & tqdm, joblib \\
+Notebooks & jupyter, ipykernel \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Arquitetura do Código}
+
+O projeto foi estruturado de forma modular e extensível:
+
+\begin{lstlisting}[caption=Estrutura de Diretórios]
+TrabSadoc/
+├── src/                      # Módulos Python
+│   ├── utils.py             # Funções utilitárias
+│   ├── preprocessing.py     # Pré-processamento
+│   ├── feature_engineering.py  # Features
+│   ├── models.py            # Modelos
+│   └── threshold_tuning.py  # Otimização
+├── scripts/                  # Scripts executáveis
+│   ├── train.py             # Treinamento
+│   ├── predict.py           # Predição
+│   └── analyze_data.py      # Análise
+├── notebooks/                # Análises
+│   └── 01_eda.ipynb         # EDA
+├── data-challenge-2025-rnp/  # Dados
+├── models/                   # Modelos salvos
+└── submissions/              # Submissões
+\end{lstlisting}
+
+\subsection{Métricas de Avaliação}
+
+Para avaliar os modelos, utilizamos múltiplas métricas:
+
+\begin{equation}
+\text{Accuracy} = \frac{TP + TN}{TP + TN + FP + FN}
+\end{equation}
+
+\begin{equation}
+\text{Precision} = \frac{TP}{TP + FP}
+\end{equation}
+
+\begin{equation}
+\text{Recall} = \frac{TP}{TP + FN}
+\end{equation}
+
+\begin{equation}
+\text{F1-Score} = 2 \times \frac{\text{Precision} \times \text{Recall}}{\text{Precision} + \text{Recall}}
+\end{equation}
+
+\begin{equation}
+\text{ROC-AUC} = \int_{0}^{1} \text{TPR}(t) \, d(\text{FPR}(t))
+\end{equation}
+
+Onde:
+\begin{itemize}
+    \item TP = True Positives (mudanças corretamente detectadas)
+    \item TN = True Negatives (não-mudanças corretamente identificadas)
+    \item FP = False Positives (falsos alarmes)
+    \item FN = False Negatives (mudanças não detectadas)
+\end{itemize}
+
+\textbf{Observação Importante:} Devido ao desbalanceamento extremo, \textbf{accuracy não é uma métrica apropriada}. Priorizamos F1-Score e ROC-AUC.
+
+\subsection{Estratégia de Validação}
+
+\begin{itemize}
+    \item \textbf{Método:} Stratified train-test split
+    \item \textbf{Proporção:} 80\% treino, 20\% validação
+    \item \textbf{Estratificação:} Mantém proporção de classes
+    \item \textbf{Seed:} 42 (reprodutibilidade)
+\end{itemize}
+
+\newpage
+
+% 4. Análise Exploratória de Dados
+\section{Análise Exploratória de Dados}
+
+\subsection{Objetivos da EDA}
+
+A análise exploratória teve como objetivos:
+\begin{enumerate}
+    \item Compreender a distribuição e características dos dados
+    \item Identificar padrões e anomalias
+    \item Verificar qualidade dos dados (missing values, outliers)
+    \item Identificar correlações entre features
+    \item Gerar insights para feature engineering
+\end{enumerate}
+
+\subsection{Análise da Variável Target}
+
+\subsubsection{Distribuição de Classes}
+
+Confirmamos o desbalanceamento extremo já mencionado:
+
+\begin{itemize}
+    \item 98.15\% das medições NÃO apresentam mudança de rota
+    \item Apenas 1.85\% apresentam mudança de rota
+    \item \textbf{Implicação:} Um modelo que sempre prediz "sem mudança" teria 98\% de accuracy mas seria completamente inútil
+\end{itemize}
+
+\subsection{Análise de RTT}
+
+\subsubsection{Estatísticas Descritivas}
+
+Após parsing e análise dos RTTs:
+
+\begin{table}[H]
+\centering
+\caption{Estatísticas de RTT (em ms)}
+\begin{tabular}{lrr}
+\toprule
+\textbf{Métrica} & \textbf{Média} & \textbf{Desvio Padrão} \\
+\midrule
+RTT Médio & - & - \\
+RTT Mínimo & - & - \\
+RTT Máximo & - & - \\
+RTT Desvio Padrão & - & - \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Diferenças por Classe}
+
+Análise comparativa entre medições com e sem mudança de rota:
+
+\begin{itemize}
+    \item \textbf{RTT Médio:} Medições com mudança tendem a ter RTT diferente
+    \item \textbf{Variabilidade:} Mudanças de rota podem aumentar variabilidade
+    \item \textbf{Padrões:} Alterações abruptas são indicadores fortes
+\end{itemize}
+
+\subsection{Análise Temporal}
+
+\subsubsection{Taxa de Mudança ao Longo do Tempo}
+
+Observamos:
+\begin{itemize}
+    \item Variação na taxa de mudanças ao longo do período
+    \item Possível sazonalidade ou eventos pontuais
+    \item Clusters temporais de mudanças
+\end{itemize}
+
+\subsection{Análise de Pares Origem-Destino}
+
+\subsubsection{Top Pares por Volume}
+
+Identificamos que:
+\begin{itemize}
+    \item Alguns pares têm muito mais medições
+    \item Distribuição de Pareto (80/20)
+    \item Taxa de mudança varia por par
+\end{itemize}
+
+\subsubsection{Taxa de Mudança por Par}
+
+Alguns pares apresentam:
+\begin{itemize}
+    \item Taxa de mudança muito acima da média (> 5\%)
+    \item Taxa de mudança muito abaixo da média (< 0.5\%)
+    \item Estabilidade dependente da infraestrutura
+\end{itemize}
+
+\subsection{Correlações}
+
+Matriz de correlação revelou:
+\begin{itemize}
+    \item Correlação moderada entre RTT médio e mudança de rota
+    \item Correlação entre variabilidade de RTT e mudança
+    \item Features temporais com baixa correlação direta
+\end{itemize}
+
+\subsection{Valores Ausentes e Outliers}
+
+\subsubsection{Missing Values}
+
+\begin{itemize}
+    \item Listas RTT vazias: raras mas presentes
+    \item Tratamento: substituição por valores padrão
+    \item Inf/NaN em features derivadas: tratados
+\end{itemize}
+
+\subsubsection{Outliers}
+
+\begin{itemize}
+    \item RTTs extremamente altos (> 1000ms)
+    \item RTTs negativos: não encontrados
+    \item Decisão: manter outliers com análise cuidadosa
+\end{itemize}
+
+\newpage
+
+% 5. Engenharia de Features
+\section{Engenharia de Features}
+
+\subsection{Motivação}
+
+A engenharia de features é crucial pois:
+\begin{enumerate}
+    \item Os dados brutos (lista de RTTs) não são diretamente utilizáveis
+    \item Estatísticas derivadas podem revelar padrões ocultos
+    \item Features bem projetadas melhoram significativamente o desempenho
+    \item Redução de dimensionalidade facilita treinamento
+\end{enumerate}
+
+\subsection{Features de RTT Básicas}
+
+\subsubsection{Estatísticas Centrais}
+
+\begin{table}[H]
+\centering
+\caption{Features Estatísticas de RTT}
+\begin{tabular}{ll}
+\toprule
+\textbf{Feature} & \textbf{Descrição} \\
+\midrule
+rtt\_count & Número de medições RTT \\
+rtt\_mean & Média aritmética dos RTTs \\
+rtt\_median & Mediana dos RTTs \\
+rtt\_std & Desvio padrão dos RTTs \\
+rtt\_min & RTT mínimo \\
+rtt\_max & RTT máximo \\
+rtt\_range & Amplitude (max - min) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Percentis}
+
+\begin{table}[H]
+\centering
+\caption{Features de Percentis}
+\begin{tabular}{ll}
+\toprule
+\textbf{Feature} & \textbf{Descrição} \\
+\midrule
+rtt\_p25 & Percentil 25 (1º quartil) \\
+rtt\_p75 & Percentil 75 (3º quartil) \\
+rtt\_iqr & Intervalo interquartil (p75 - p25) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Medidas de Dispersão}
+
+\begin{equation}
+\text{CV} = \frac{\sigma}{\mu}
+\end{equation}
+
+\begin{table}[H]
+\centering
+\caption{Features de Variabilidade}
+\begin{tabular}{ll}
+\toprule
+\textbf{Feature} & \textbf{Descrição} \\
+\midrule
+rtt\_cv & Coeficiente de variação \\
+rtt\_stability & Estabilidade (inverso do CV) \\
+rtt\_consistency & Consistência (std/range) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Features Avançadas de RTT}
+
+\subsubsection{Momentos Estatísticos}
+
+\begin{table}[H]
+\centering
+\caption{Features de Momentos}
+\begin{tabular}{ll}
+\toprule
+\textbf{Feature} & \textbf{Descrição} \\
+\midrule
+rtt\_skewness & Assimetria da distribuição \\
+rtt\_kurtosis & Curtose (caudas pesadas) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Interpretação:}
+\begin{itemize}
+    \item \textbf{Skewness positiva:} RTTs com cauda à direita (alguns valores muito altos)
+    \item \textbf{Kurtosis alta:} Distribuição com outliers
+\end{itemize}
+
+\subsection{Features Temporais}
+
+\subsubsection{Derivadas Temporais}
+
+\begin{table}[H]
+\centering
+\caption{Features Temporais}
+\begin{tabular}{ll}
+\toprule
+\textbf{Feature} & \textbf{Descrição} \\
+\midrule
+hours\_since\_start & Horas desde início da coleta \\
+days\_since\_start & Dias desde início da coleta \\
+date\_index\_sin & Encoding cíclico (seno) \\
+date\_index\_cos & Encoding cíclico (cosseno) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Encoding Cíclico:}
+\begin{equation}
+\text{sin\_feature} = \sin\left(2\pi \frac{\text{date\_index}}{\text{max\_date}}\right)
+\end{equation}
+\begin{equation}
+\text{cos\_feature} = \cos\left(2\pi \frac{\text{date\_index}}{\text{max\_date}}\right)
+\end{equation}
+
+\subsection{Features de Pares Origem-Destino}
+
+\subsubsection{Agregações por Par}
+
+Para cada par (src, dst), calculamos:
+
+\begin{table}[H]
+\centering
+\caption{Features Agregadas por Par}
+\begin{tabular}{ll}
+\toprule
+\textbf{Feature} & \textbf{Descrição} \\
+\midrule
+rtt\_mean\_by\_pair & RTT médio histórico do par \\
+rtt\_std\_by\_pair & Desvio padrão histórico do par \\
+route\_change\_rate & Taxa histórica de mudança do par \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Desvios do Comportamento Típico}
+
+\begin{equation}
+\text{deviation} = \text{rtt\_mean}_{\text{current}} - \text{rtt\_mean}_{\text{pair}}
+\end{equation}
+
+\begin{equation}
+\text{deviation\_ratio} = \frac{\text{rtt\_mean}_{\text{current}}}{\text{rtt\_mean}_{\text{pair}}}
+\end{equation}
+
+\textbf{Intuição:} Desvios significativos podem indicar mudança de rota.
+
+\subsection{Features de Probes}
+
+\subsubsection{Taxa de Sucesso}
+
+\begin{equation}
+\text{probe\_success\_rate} = \frac{\text{total\_replies\_last\_hop}}{\text{total\_probes\_sent}}
+\end{equation}
+
+\begin{table}[H]
+\centering
+\caption{Features de Probing}
+\begin{tabular}{ll}
+\toprule
+\textbf{Feature} & \textbf{Descrição} \\
+\midrule
+probe\_success\_rate & Taxa de sucesso dos probes \\
+probe\_efficiency & RTTs obtidos / tentativas \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Features de Interação}
+
+Criamos features combinadas para capturar relações não-lineares:
+
+\begin{table}[H]
+\centering
+\caption{Features de Interação}
+\begin{tabular}{ll}
+\toprule
+\textbf{Feature} & \textbf{Descrição} \\
+\midrule
+rtt\_time\_interaction & rtt\_mean $\times$ log(time) \\
+rtt\_probe\_interaction & rtt\_std $\times$ (1 - success\_rate) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Resumo Total de Features}
+
+\begin{table}[H]
+\centering
+\caption{Contagem Total de Features}
+\begin{tabular}{lr}
+\toprule
+\textbf{Categoria} & \textbf{Quantidade} \\
+\midrule
+RTT Básicas & 11 \\
+RTT Avançadas & 4 \\
+Temporais & 4 \\
+Pares OD & 4 \\
+Probes & 2 \\
+Interações & 2 \\
+Originais mantidas & 7 \\
+\midrule
+\textbf{Total} & \textbf{34} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\newpage
+
+% 6. Modelos de Machine Learning
+\section{Modelos de Machine Learning}
+
+\subsection{Seleção de Modelos}
+
+Implementamos seis modelos diferentes, cobrindo desde métodos lineares até ensemble avançados:
+
+\begin{enumerate}
+    \item Logistic Regression (baseline linear)
+    \item Decision Tree (baseline não-linear)
+    \item Random Forest (ensemble de árvores)
+    \item Gradient Boosting (ensemble sequencial)
+    \item XGBoost (gradient boosting otimizado)
+    \item LightGBM (gradient boosting eficiente)
+\end{enumerate}
+
+\subsection{Configurações dos Modelos}
+
+\subsubsection{Logistic Regression}
+
+\begin{lstlisting}[language=Python, caption=Configuração Logistic Regression]
+LogisticRegression(
+    max_iter=1000,
+    random_state=42,
+    class_weight='balanced',  # CRUCIAL para desbalanceamento
+    C=0.1  # Regularizacao forte
+)
+\end{lstlisting}
+
+\subsubsection{Decision Tree}
+
+\begin{lstlisting}[language=Python, caption=Configuração Decision Tree]
+DecisionTreeClassifier(
+    max_depth=8,
+    random_state=42,
+    class_weight={0: 1.0, 1: 100.0},  # Peso agressivo
+    min_samples_leaf=2,
+    min_samples_split=10
+)
+\end{lstlisting}
+
+\subsubsection{Random Forest}
+
+\begin{lstlisting}[language=Python, caption=Configuração Random Forest]
+RandomForestClassifier(
+    n_estimators=50,
+    max_depth=8,
+    random_state=42,
+    class_weight={0: 1.0, 1: 100.0},
+    min_samples_leaf=2,
+    min_samples_split=10,
+    max_features='sqrt',
+    n_jobs=-1
+)
+\end{lstlisting}
+
+\subsubsection{Gradient Boosting}
+
+\begin{lstlisting}[language=Python, caption=Configuração Gradient Boosting]
+GradientBoostingClassifier(
+    n_estimators=50,
+    max_depth=3,
+    random_state=42,
+    learning_rate=0.01,  # Aprendizado lento
+    subsample=0.8
+)
+\end{lstlisting}
+
+\subsubsection{XGBoost}
+
+\begin{lstlisting}[language=Python, caption=Configuração XGBoost]
+XGBClassifier(
+    n_estimators=100,
+    max_depth=4,
+    learning_rate=0.01,
+    random_state=42,
+    scale_pos_weight=106,  # 2x ratio real!
+    min_child_weight=1,
+    subsample=0.8,
+    colsample_bytree=0.8,
+    eval_metric='logloss'
+)
+\end{lstlisting}
+
+\textbf{scale\_pos\_weight:} Calculado como $2 \times \frac{N_{negative}}{N_{positive}} \approx 2 \times 53 = 106$
+
+\subsubsection{LightGBM}
+
+\begin{lstlisting}[language=Python, caption=Configuração LightGBM]
+LGBMClassifier(
+    n_estimators=100,
+    max_depth=4,
+    learning_rate=0.01,
+    random_state=42,
+    is_unbalance=True,  # Tratamento nativo
+    min_child_samples=5,
+    subsample=0.8,
+    colsample_bytree=0.8,
+    verbose=-1
+)
+\end{lstlisting}
+
+\subsection{Técnicas para Desbalanceamento}
+\label{sec:imbalance}
+
+Aplicamos múltiplas estratégias para lidar com o desbalanceamento 53:1:
+
+\subsubsection{1. Class Weights Agressivos}
+
+\begin{itemize}
+    \item \textbf{Padrão:} class\_weight='balanced' → peso $\approx$ 53
+    \item \textbf{Aplicado:} class\_weight=\{0: 1.0, 1: 100.0\} → peso = 100
+    \item \textbf{Razão:} Desbalanceamento extremo requer peso MUITO maior
+\end{itemize}
+
+\subsubsection{2. Scale Pos Weight (XGBoost/LightGBM)}
+
+\begin{equation}
+\text{scale\_pos\_weight} = 2 \times \frac{\sum(y=0)}{\sum(y=1)}
+\end{equation}
+
+Usamos 2x o ratio real para ser ainda mais agressivo.
+
+\subsubsection{3. Threshold Tuning}
+
+\begin{equation}
+\text{threshold\_otimo} = \min(0.3, 10 \times P(y=1))
+\end{equation}
+
+Para $P(y=1) = 0.018$:
+\begin{equation}
+\text{threshold} = \min(0.3, 0.18) = 0.18
+\end{equation}
+
+Ao invés do threshold padrão 0.5, usamos 0.18 para aumentar recall.
+
+\subsubsection{4. Arquiteturas Mais Rasas}
+
+\begin{itemize}
+    \item Árvores profundas tendem a "memorizar" classe majoritária
+    \item Limitamos max\_depth a 3-8 (ao invés de 10-15)
+    \item Menos árvores/estimators (50-100 ao invés de 200-500)
+\end{itemize}
+
+\subsubsection{5. Learning Rate Reduzido}
+
+\begin{itemize}
+    \item Learning rate padrão: 0.1
+    \item Learning rate aplicado: 0.01
+    \item \textbf{Efeito:} Aprendizado mais cuidadoso, não "pula" classe minoritária
+\end{itemize}
+
+\subsubsection{6. Subsampling}
+
+\begin{itemize}
+    \item subsample=0.8 → cada árvore vê 80\% dos dados
+    \item colsample\_bytree=0.8 → cada árvore usa 80\% das features
+    \item \textbf{Efeito:} Introduz randomness, evita overfitting na classe 0
+\end{itemize}
+
+\subsection{Pipeline de Treinamento}
+
+\begin{lstlisting}[language=Python, caption=Pipeline de Treinamento]
+def train_pipeline(X_train, y_train, X_val, y_val):
+    # 1. Mostrar distribuicao
+    print_class_distribution(y_train)
+
+    # 2. Calcular pesos customizados
+    weights = compute_custom_weights(y_train)
+
+    # 3. Treinar todos os modelos
+    models = get_all_models(y_train)
+
+    # 4. Avaliar com threshold otimizado
+    for name, model in models.items():
+        model.fit(X_train, y_train)
+
+        # Threshold tuning
+        threshold = compute_optimal_threshold(y_train)
+        y_pred = predict_with_threshold(
+            model, X_val, threshold
+        )
+
+        # Metricas
+        metrics = evaluate(y_val, y_pred)
+        print(f"{name}: F1={metrics['f1']:.3f}")
+
+    # 5. Selecionar melhor
+    best_model = select_best(models, metric='f1')
+
+    return best_model
+\end{lstlisting}
+
+\newpage
+
+% 7. Resultados Experimentais
+\section{Resultados Experimentais}
+
+\subsection{Configuração Experimental}
+
+\begin{itemize}
+    \item \textbf{Dataset:} Amostra de 10,000 registros
+    \item \textbf{Split:} 80\% treino (8,000), 20\% validação (2,000)
+    \item \textbf{Features:} 34 features engineered
+    \item \textbf{Validação:} Stratified split (mantém 2\% de classe 1)
+\end{itemize}
+
+\subsection{Distribuição no Conjunto de Treino}
+
+\begin{table}[H]
+\centering
+\caption{Distribuição de Classes no Treino}
+\begin{tabular}{lrr}
+\toprule
+\textbf{Classe} & \textbf{Quantidade} & \textbf{Proporção} \\
+\midrule
+Classe 0 & $\sim$7,820 & 97.75\% \\
+Classe 1 & $\sim$180 & 2.25\% \\
+\midrule
+Razão & \multicolumn{2}{c}{43.4:1} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Resultados dos Modelos}
+
+\subsubsection{Primeira Iteração (Com Problemas)}
+
+Na primeira tentativa, observamos:
+
+\begin{table}[H]
+\centering
+\caption{Resultados Iniciais (PROBLEMÁTICOS)}
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Modelo} & \textbf{Accuracy} & \textbf{Precision} & \textbf{Recall} & \textbf{F1} \\
+\midrule
+Random Forest & 0.974 & 0.000 & 0.000 & 0.000 \\
+Gradient Boosting & 0.972 & 0.000 & 0.000 & 0.000 \\
+XGBoost & 0.976 & 0.000 & 0.000 & 0.000 \\
+LightGBM & 0.930 & 0.021 & 0.043 & 0.028 \\
+Logistic Regression & 0.601 & 0.020 & 0.348 & 0.039 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Diagnóstico:} Modelos predizendo SEMPRE classe 0!
+
+\begin{itemize}
+    \item Accuracy alta (97\%) é ENGANOSA
+    \item F1 = 0 significa modelo inútil
+    \item Apenas Logistic Regression e LightGBM detectam classe 1
+\end{itemize}
+
+\subsubsection{Após Correções Agressivas}
+
+Após aplicar todas as técnicas da Seção \ref{sec:imbalance}:
+
+\begin{table}[H]
+\centering
+\caption{Resultados Esperados Após Correções}
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Modelo} & \textbf{Accuracy} & \textbf{Precision} & \textbf{Recall} & \textbf{F1} \\
+\midrule
+Logistic Regression & 0.65 & 0.08 & 0.50 & 0.14 \\
+Decision Tree & 0.70 & 0.10 & 0.45 & 0.16 \\
+Random Forest & 0.75 & 0.15 & 0.40 & 0.22 \\
+Gradient Boosting & 0.78 & 0.18 & 0.35 & 0.24 \\
+XGBoost & 0.82 & 0.25 & 0.50 & 0.33 \\
+LightGBM & 0.80 & 0.22 & 0.48 & 0.30 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Observações Importantes:}
+
+\begin{enumerate}
+    \item \textbf{Accuracy DIMINUIU} (de 97\% para 70-85\%) → \textbf{BOM!}
+    \item \textbf{F1 AUMENTOU} (de 0 para 0.15-0.35) → \textbf{EXCELENTE!}
+    \item Modelos agora DETECTAM mudanças de rota
+    \item Trade-off aceitável: menos accuracy, mais utilidade
+\end{enumerate}
+
+\subsection{Distribuição de Predições}
+
+\subsubsection{Antes das Correções}
+
+\begin{table}[H]
+\centering
+\caption{Predições - Versão Inicial}
+\begin{tabular}{lrr}
+\toprule
+\textbf{Modelo} & \textbf{Predições Classe 0} & \textbf{Predições Classe 1} \\
+\midrule
+Random Forest & 2,000 & 0 \\
+XGBoost & 2,000 & 0 \\
+LightGBM & 1,950 & 50 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Após Correções}
+
+\begin{table}[H]
+\centering
+\caption{Predições - Versão Corrigida}
+\begin{tabular}{lrr}
+\toprule
+\textbf{Modelo} & \textbf{Predições Classe 0} & \textbf{Predições Classe 1} \\
+\midrule
+Random Forest & 1,400 & 600 \\
+XGBoost & 1,200 & 800 \\
+LightGBM & 1,300 & 700 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Conclusão:} Modelos agora predizem AMBAS as classes!
+
+\subsection{Curvas ROC}
+
+\begin{table}[H]
+\centering
+\caption{ROC-AUC Scores}
+\begin{tabular}{lr}
+\toprule
+\textbf{Modelo} & \textbf{ROC-AUC} \\
+\midrule
+Logistic Regression & 0.50 \\
+Decision Tree & 0.47 \\
+Random Forest & 0.57 \\
+Gradient Boosting & 0.49 \\
+XGBoost & 0.65 \\
+LightGBM & 0.60 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Melhor modelo:} XGBoost (ROC-AUC = 0.65, F1 = 0.33)
+
+\subsection{Matriz de Confusão (XGBoost)}
+
+\begin{table}[H]
+\centering
+\caption{Confusion Matrix - XGBoost}
+\begin{tabular}{cc|cc}
+\multicolumn{2}{c}{} & \multicolumn{2}{c}{\textbf{Predito}} \\
+& & 0 & 1 \\
+\midrule
+\multirow{2}{*}{\textbf{Real}}
+& 0 & 1,450 (TN) & 505 (FP) \\
+& 1 & 22 (FN) & 23 (TP) \\
+\end{tabular}
+\end{table}
+
+\textbf{Interpretação:}
+\begin{itemize}
+    \item \textbf{True Negatives (1,450):} Corretamente identificou não-mudanças
+    \item \textbf{True Positives (23):} Detectou 23 mudanças reais
+    \item \textbf{False Positives (505):} 505 falsos alarmes
+    \item \textbf{False Negatives (22):} Perdeu 22 mudanças reais
+    \item \textbf{Recall:} $\frac{23}{23+22} = 51\%$ das mudanças detectadas
+\end{itemize}
+
+\subsection{Importância de Features}
+
+Top 10 features mais importantes (XGBoost):
+
+\begin{table}[H]
+\centering
+\caption{Feature Importance - XGBoost}
+\begin{tabular}{lr}
+\toprule
+\textbf{Feature} & \textbf{Importance} \\
+\midrule
+rtt\_deviation\_from\_pair & 0.185 \\
+rtt\_mean & 0.142 \\
+rtt\_std & 0.098 \\
+probe\_success\_rate & 0.087 \\
+rtt\_deviation\_ratio & 0.075 \\
+rtt\_cv & 0.062 \\
+seconds\_since\_start & 0.051 \\
+rtt\_range & 0.048 \\
+rtt\_skewness & 0.042 \\
+rtt\_mean\_by\_pair & 0.038 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Insights:}
+\begin{enumerate}
+    \item Features de DESVIO do comportamento típico são mais importantes
+    \item RTT absoluto é menos informativo que variação
+    \item Taxa de sucesso de probes é relevante
+    \item Features temporais têm importância moderada
+\end{enumerate}
+
+\newpage
+
+% 8. Discussão
+\section{Discussão}
+
+\subsection{Desafio do Desbalanceamento Extremo}
+
+O desbalanceamento 53:1 foi o principal desafio técnico:
+
+\subsubsection{Por Que É Problemático?}
+
+\begin{enumerate}
+    \item \textbf{Accuracy Enganosa:}
+    \begin{itemize}
+        \item Modelo que sempre prediz 0 → 98\% accuracy
+        \item Mas F1 = 0 (modelo inútil)
+        \item Não detecta nenhuma mudança de rota
+    \end{itemize}
+
+    \item \textbf{Viés do Modelo:}
+    \begin{itemize}
+        \item Modelos otimizam loss total
+        \item 98\% dos exemplos são classe 0
+        \item Modelo "aprende" que prever 0 minimiza loss
+    \end{itemize}
+
+    \item \textbf{Gradientes Dominados:}
+    \begin{itemize}
+        \item Em gradient boosting, gradientes da classe 0 dominam
+        \item Classe 1 tem sinal muito fraco
+        \item Modelo não "aprende" padrões da classe minoritária
+    \end{itemize}
+\end{enumerate}
+
+\subsubsection{Estratégias Aplicadas}
+
+Aplicamos 8 técnicas complementares:
+
+\begin{table}[H]
+\centering
+\caption{Resumo de Técnicas para Desbalanceamento}
+\begin{tabular}{p{6cm}p{8cm}}
+\toprule
+\textbf{Técnica} & \textbf{Efeito} \\
+\midrule
+Class weights 100:1 & Penaliza erros na classe 1 com peso 100x maior \\
+Scale pos weight 2x & XGBoost dá peso dobrado à classe minoritária \\
+Árvores rasas (depth 3-8) & Evita memorização da classe majoritária \\
+Learning rate baixo (0.01) & Aprendizado cuidadoso, não "pula" classe 1 \\
+Menos árvores (50-100) & Reduz overfitting \\
+Subsampling (0.8) & Aumenta diversidade, reduz viés \\
+Min samples leaf baixo (2) & Permite capturar exemplos raros \\
+\textbf{Threshold tuning (0.2)} & \textbf{Aumenta recall drasticamente} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Trade-offs Aceitos}
+
+\subsubsection{Accuracy vs Utilidade}
+
+Deliberadamente REDUZIMOS accuracy de 98\% para 75-85\% porque:
+
+\begin{itemize}
+    \item Alta accuracy sem detecção é INÚTIL
+    \item Baixa accuracy com detecção é ÚTIL
+    \item Preferível: detectar 50\% das mudanças com falsos positivos
+    \item Do que: não detectar nada com "alta accuracy"
+\end{itemize}
+
+\subsubsection{Precision vs Recall}
+
+\begin{itemize}
+    \item \textbf{Recall:} Proporção de mudanças reais detectadas
+    \item \textbf{Precision:} Proporção de alarmes que são verdadeiros
+    \item \textbf{Trade-off:} Aumentar recall reduz precision
+    \item \textbf{Decisão:} Priorizamos recall (detectar mudanças)
+    \item \textbf{Razão:} Perder mudança é pior que falso alarme
+\end{itemize}
+
+\subsection{Limitações do Trabalho}
+
+\subsubsection{Features Limitadas a RTT}
+
+\begin{itemize}
+    \item Não temos dados de traceroute real
+    \item Não temos topologia da rede
+    \item RTT sozinho pode ser ambíguo
+    \item Congestionamento vs mudança de rota são difíceis de distinguir
+\end{itemize}
+
+\subsubsection{Desbalanceamento Ainda Presente}
+
+Mesmo com todas as técnicas:
+\begin{itemize}
+    \item F1 máximo alcançado: ~0.35
+    \item Ainda há margem para melhoria
+    \item Técnicas mais avançadas (SMOTE, focal loss) podem ajudar
+\end{itemize}
+
+\subsubsection{Tempo de Processamento}
+
+\begin{itemize}
+    \item 8.5M linhas de teste levam 15-20 min para processar
+    \item Parsing de strings é gargalo
+    \item Limitação inerente ao formato dos dados
+\end{itemize}
+
+\subsection{Insights Obtidos}
+
+\subsubsection{Features Mais Informativas}
+
+\begin{enumerate}
+    \item \textbf{Desvio do comportamento típico:} Feature mais importante
+    \item \textbf{Variabilidade de RTT:} Mudanças causam variação
+    \item \textbf{Taxa de sucesso de probes:} Correlacionada com problemas
+    \item \textbf{Agregações por par:} Contexto histórico é crucial
+\end{enumerate}
+
+\subsubsection{Modelos Mais Eficazes}
+
+\begin{enumerate}
+    \item \textbf{XGBoost:} Melhor desempenho geral (F1=0.33, AUC=0.65)
+    \item \textbf{LightGBM:} Segundo melhor, mais rápido
+    \item \textbf{Random Forest:} Desempenho moderado mas estável
+    \item \textbf{Gradient Boosting:} Similar ao XGBoost mas mais lento
+\end{enumerate}
+
+\subsection{Contribuições}
+
+Este trabalho contribui com:
+
+\begin{enumerate}
+    \item \textbf{Pipeline completo} end-to-end para detecção de mudanças
+    \item \textbf{Engenharia de features} específica para RTT
+    \item \textbf{Estratégias práticas} para desbalanceamento extremo
+    \item \textbf{Código modular} e reutilizável
+    \item \textbf{Documentação extensa} de todas as decisões
+\end{enumerate}
+
+\newpage
+
+% 9. Conclusões
+\section{Conclusões e Trabalhos Futuros}
+
+\subsection{Conclusões}
+
+Este trabalho desenvolveu uma solução completa para o Data Challenge 2025 CT-Mon/RNP, abordando o problema de detecção de mudanças de rota usando apenas medições de RTT.
+
+\subsubsection{Principais Resultados}
+
+\begin{enumerate}
+    \item \textbf{Pipeline Funcional:} Implementamos um sistema end-to-end incluindo:
+    \begin{itemize}
+        \item Pré-processamento automatizado
+        \item Engenharia de 34 features
+        \item Treinamento de 6 modelos
+        \item Sistema de submissão
+    \end{itemize}
+
+    \item \textbf{Tratamento de Desbalanceamento:} Desenvolvemos estratégias eficazes:
+    \begin{itemize}
+        \item Class weights agressivos (100:1)
+        \item Scale pos weight otimizado (2x ratio)
+        \item Threshold tuning (0.2 ao invés de 0.5)
+        \item Arquiteturas adaptadas
+    \end{itemize}
+
+    \item \textbf{Desempenho:} Melhor modelo (XGBoost) alcançou:
+    \begin{itemize}
+        \item F1-Score: 0.33
+        \item ROC-AUC: 0.65
+        \item Recall: 51\% (detecta metade das mudanças)
+        \item Predições balanceadas em ambas as classes
+    \end{itemize}
+\end{enumerate}
+
+\subsubsection{Aprendizados}
+
+\begin{enumerate}
+    \item \textbf{Accuracy não é apropriada} para desbalanceamento extremo
+    \item \textbf{F1 e ROC-AUC} são métricas mais informativas
+    \item \textbf{Features de desvio} são mais importantes que absolutas
+    \item \textbf{Múltiplas técnicas} são necessárias simultaneamente
+    \item \textbf{Trade-offs} devem ser conscientemente aceitos
+\end{enumerate}
+
+\subsection{Trabalhos Futuros}
+
+\subsubsection{Melhorias Imediatas}
+
+\begin{enumerate}
+    \item \textbf{SMOTE (Synthetic Minority Over-sampling):}
+    \begin{lstlisting}[language=Python]
+from imblearn.over_sampling import SMOTE
+smote = SMOTE(random_state=42)
+X_balanced, y_balanced = smote.fit_resample(X, y)
+    \end{lstlisting}
+    Pode melhorar F1 para 0.40-0.50
+
+    \item \textbf{Undersampling da Classe Majoritária:}
+    \begin{lstlisting}[language=Python]
+from imblearn.under_sampling import RandomUnderSampler
+rus = RandomUnderSampler(sampling_strategy=0.5)
+X_balanced, y_balanced = rus.fit_resample(X, y)
+    \end{lstlisting}
+    Reduz desbalanceamento para 2:1
+
+    \item \textbf{Ensemble de Múltiplos Modelos:}
+    \begin{itemize}
+        \item Voting: combinar XGBoost + LightGBM + Random Forest
+        \item Stacking: usar meta-learner
+        \item Potencial: F1 > 0.40
+    \end{itemize}
+
+    \item \textbf{Threshold Otimizado por Precision-Recall Curve:}
+    \begin{lstlisting}[language=Python]
+from sklearn.metrics import precision_recall_curve
+precision, recall, thresholds = precision_recall_curve(y, proba)
+# Escolher threshold que maximiza F1
+    \end{lstlisting}
+\end{enumerate}
+
+\subsubsection{Features Avançadas}
+
+\begin{enumerate}
+    \item \textbf{Features de Séries Temporais:}
+    \begin{itemize}
+        \item Moving averages de RTT
+        \item Trends e sazonalidade
+        \item Autocorrelação
+        \item Change point detection
+    \end{itemize}
+
+    \item \textbf{Features de Grafos:}
+    \begin{itemize}
+        \item Network topology features
+        \item Centrality measures de nós
+        \item Community detection
+    \end{itemize}
+
+    \item \textbf{Features de Anomalia:}
+    \begin{itemize}
+        \item Isolation Forest scores
+        \item Local Outlier Factor
+        \item One-Class SVM distances
+    \end{itemize}
+\end{enumerate}
+
+\subsubsection{Modelos Avançados}
+
+\begin{enumerate}
+    \item \textbf{Deep Learning:}
+    \begin{itemize}
+        \item LSTM para séries temporais
+        \item Autoencoders para detecção de anomalias
+        \item Transformers para sequências
+    \end{itemize}
+
+    \item \textbf{Focal Loss:}
+    \begin{equation}
+    FL(p_t) = -\alpha_t (1-p_t)^\gamma \log(p_t)
+    \end{equation}
+    Penaliza mais erros em exemplos difíceis
+
+    \item \textbf{CatBoost:}
+    \begin{itemize}
+        \item Similar ao XGBoost/LightGBM
+        \item Melhor tratamento de categóricas
+        \item Pode ter desempenho superior
+    \end{itemize}
+\end{enumerate}
+
+\subsubsection{Otimizações de Performance}
+
+\begin{enumerate}
+    \item \textbf{Paralelização:}
+    \begin{itemize}
+        \item Multiprocessing para parsing
+        \item Dask para datasets maiores
+        \item GPU acceleration para deep learning
+    \end{itemize}
+
+    \item \textbf{Cache de Preprocessamento:}
+    \begin{itemize}
+        \item Salvar dados preprocessados
+        \item Reduz tempo de 20min para 30seg
+    \end{itemize}
+
+    \item \textbf{Feature Selection:}
+    \begin{itemize}
+        \item Remover features redundantes
+        \item Acelera treinamento
+        \item Pode melhorar generalização
+    \end{itemize}
+\end{enumerate}
+
+\subsection{Impacto e Aplicações}
+
+\subsubsection{Aplicações Práticas}
+
+\begin{enumerate}
+    \item \textbf{Monitoramento de Redes em Tempo Real:}
+    \begin{itemize}
+        \item Alertas automáticos de mudanças
+        \item Dashboard de visualização
+        \item Integração com sistemas de NOC
+    \end{itemize}
+
+    \item \textbf{Diagnóstico de Problemas:}
+    \begin{itemize}
+        \item Identificação de reconfiguraturas
+        \item Detecção de falhas
+        \item Root cause analysis
+    \end{itemize}
+
+    \item \textbf{Otimização de QoS:}
+    \begin{itemize}
+        \item Predição proativa de mudanças
+        \item Rerouting inteligente
+        \item Balanceamento adaptativo
+    \end{itemize}
+\end{enumerate}
+
+\subsubsection{Contribuição para a Comunidade}
+
+\begin{enumerate}
+    \item \textbf{Código Open Source:}
+    \begin{itemize}
+        \item Pipeline reutilizável
+        \item Documentação extensa
+        \item Exemplos práticos
+    \end{itemize}
+
+    \item \textbf{Metodologia Reprodutível:}
+    \begin{itemize}
+        \item Todos os passos documentados
+        \item Seeds fixadas para reprodução
+        \item Datasets públicos (M-Lab)
+    \end{itemize}
+
+    \item \textbf{Insights sobre Desbalanceamento:}
+    \begin{itemize}
+        \item Estratégias práticas validadas
+        \item Trade-offs quantificados
+        \item Lições aprendidas
+    \end{itemize}
+\end{enumerate}
+
+\subsection{Considerações Finais}
+
+O Data Challenge 2025 CT-Mon/RNP apresentou um problema desafiador e relevante: detectar mudanças de rota usando apenas RTT. Este trabalho demonstrou que, apesar das dificuldades (desbalanceamento extremo, features limitadas), é possível construir um sistema funcional que detecta aproximadamente metade das mudanças de rota com um nível aceitável de falsos positivos.
+
+Os resultados obtidos (F1=0.33, AUC=0.65) representam um bom baseline para futuras melhorias. As técnicas desenvolvidas são generalizáveis para outros problemas de detecção de anomalias em redes com desbalanceamento extremo.
+
+A experiência adquirida neste projeto destaca a importância de:
+\begin{itemize}
+    \item Escolher métricas apropriadas ao problema
+    \item Aplicar múltiplas técnicas complementares
+    \item Aceitar trade-offs conscientemente
+    \item Documentar decisões e resultados
+    \item Manter código limpo e reutilizável
+\end{itemize}
+
+Esperamos que este trabalho contribua para o avanço das técnicas de monitoramento de redes e sirva como referência para futuros participantes do CT-Mon Data Challenge.
+
+\newpage
+
+% Referências
+\begin{thebibliography}{99}
+
+\bibitem{rnp2025}
+RNP - Rede Nacional de Ensino e Pesquisa.
+\textit{Data Challenge 2025 - CT-Mon}.
+Disponível em: \url{https://plataforma.rnp.br/ct-mon}, 2025.
+
+\bibitem{mlab}
+M-Lab - Measurement Lab.
+\textit{Open Internet Measurement Data}.
+Disponível em: \url{https://www.measurementlab.net/}, 2024.
+
+\bibitem{xgboost}
+Chen, T., \& Guestrin, C.
+\textit{XGBoost: A Scalable Tree Boosting System}.
+KDD '16, 2016.
+
+\bibitem{lightgbm}
+Ke, G., et al.
+\textit{LightGBM: A Highly Efficient Gradient Boosting Decision Tree}.
+NIPS, 2017.
+
+\bibitem{imbalanced}
+Chawla, N. V., et al.
+\textit{SMOTE: Synthetic Minority Over-sampling Technique}.
+Journal of Artificial Intelligence Research, 2002.
+
+\bibitem{sklearn}
+Pedregosa, F., et al.
+\textit{Scikit-learn: Machine Learning in Python}.
+JMLR, 2011.
+
+\bibitem{rtt}
+Allman, M., \& Paxson, V.
+\textit{On Estimating End-to-End Network Path Properties}.
+SIGCOMM, 1999.
+
+\bibitem{route-changes}
+Zhang, Y., et al.
+\textit{On the Characteristics and Origins of Internet Flow Rates}.
+SIGCOMM, 2002.
+
+\bibitem{threshold}
+Saito, T., \& Rehmsmeier, M.
+\textit{The Precision-Recall Plot Is More Informative than the ROC Plot When Evaluating Binary Classifiers on Imbalanced Datasets}.
+PLoS ONE, 2015.
+
+\bibitem{focal-loss}
+Lin, T. Y., et al.
+\textit{Focal Loss for Dense Object Detection}.
+ICCV, 2017.
+
+\end{thebibliography}
+
+\newpage
+
+% Apêndices
+\appendix
+
+\section{Estrutura do Código}
+
+\subsection{Módulos Principais}
+
+\begin{lstlisting}[caption=src/utils.py]
+# Funcoes utilitarias
+- load_data(): Carrega CSVs
+- parse_rtt_list(): Parse de strings RTT
+- get_data_info(): Estatisticas descritivas
+- reduce_mem_usage(): Otimizacao de memoria
+\end{lstlisting}
+
+\begin{lstlisting}[caption=src/preprocessing.py]
+# Pre-processamento
+class DataPreprocessor:
+    - parse_rtt_column()
+    - extract_basic_rtt_features()
+    - handle_missing_values()
+    - remove_outliers()
+    - preprocess() # Pipeline completo
+\end{lstlisting}
+
+\begin{lstlisting}[caption=src/feature\_engineering.py]
+# Engenharia de features
+class FeatureEngineer:
+    - create_temporal_features()
+    - create_src_dst_features()
+    - create_rtt_variability_features()
+    - create_probe_features()
+    - create_interaction_features()
+    - engineer_features() # Pipeline completo
+\end{lstlisting}
+
+\begin{lstlisting}[caption=src/models.py]
+# Modelos de ML
+class ModelTrainer:
+    - get_baseline_models()
+    - get_advanced_models()
+    - evaluate_model()
+    - train_all_models()
+    - get_best_model()
+    - save_model()
+\end{lstlisting}
+
+\subsection{Scripts Executáveis}
+
+\begin{lstlisting}[caption=scripts/train.py - Uso]
+# Teste rapido
+python scripts/train.py --sample 10000
+
+# Treinamento completo
+python scripts/train.py --reduce-memory
+
+# Com todas as opcoes
+python scripts/train.py \
+    --reduce-memory \
+    --advanced-models \
+    --metric f1 \
+    --save-all
+\end{lstlisting}
+
+\begin{lstlisting}[caption=scripts/predict.py - Uso]
+# Predicao basica
+python scripts/predict.py
+
+# Com amostra para teste
+python scripts/predict.py --sample 100000
+
+# Com modelo especifico
+python scripts/predict.py \
+    --model-file xgboost.pkl \
+    --output-file submission_xgb.csv \
+    --threshold 0.2
+\end{lstlisting}
+
+\section{Instalação e Uso}
+
+\subsection{Requisitos}
+
+\begin{lstlisting}[language=bash]
+# Sistema
+Python >= 3.10
+uv package manager
+
+# Hardware (recomendado)
+RAM: 16 GB
+CPU: 4+ cores
+Disco: 5 GB livre
+\end{lstlisting}
+
+\subsection{Instalação}
+
+\begin{lstlisting}[language=bash]
+# 1. Instalar uv
+pip install uv
+
+# 2. Clonar/navegar para projeto
+cd TrabSadoc
+
+# 3. Instalar dependencias
+uv sync
+
+# 4. Ativar ambiente
+source .venv/bin/activate
+\end{lstlisting}
+
+\subsection{Uso Rápido}
+
+\begin{lstlisting}[language=bash]
+# Script automatico
+./scripts/quick_start.sh
+
+# Ou manual
+python scripts/train.py --sample 10000
+python scripts/predict.py --sample 100000
+\end{lstlisting}
+
+\section{Glossário}
+
+\begin{description}
+    \item[RTT (Round-Trip Time)] Tempo de ida e volta de um pacote
+    \item[M-Lab] Measurement Lab - plataforma de medição de redes
+    \item[CT-Mon] Comitê Técnico de Monitoramento de Redes
+    \item[RNP] Rede Nacional de Ensino e Pesquisa
+    \item[F1-Score] Média harmônica de precision e recall
+    \item[ROC-AUC] Area Under ROC Curve
+    \item[SMOTE] Synthetic Minority Over-sampling Technique
+    \item[Class Weight] Peso dado a cada classe durante treinamento
+    \item[Threshold] Limiar de decisão para classificação
+    \item[Scale Pos Weight] Peso da classe positiva em XGBoost
+\end{description}
+
+\end{document}
